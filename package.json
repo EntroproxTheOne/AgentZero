@@ -1,28 +1,30 @@
 {
   "name": "agentzero",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
     "build": "tsc -b && vite build && electron-builder",
+    "build:win": "tsc -b && vite build && electron-builder --win portable",
+    "build:mac": "tsc -b && vite build && electron-builder --mac zip dmg",
+    "test": "node --test tests/**/*.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@deepgram/sdk": "^5.0.0",
     "@google/genai": "^1.30.0",
     "better-sqlite3": "^12.6.2",
     "dotenv": "^17.3.1",
     "ffmpeg-static": "^5.3.0",
-    "groq-sdk": "^0.31.0",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
     "@eslint/js": "^9.39.1",
     "@tailwindcss/postcss": "^4.2.1",
     "@types/node": "^24.10.1",
@@ -33,7 +35,6 @@
     "concurrently": "^9.2.1",
     "electron": "^40.8.0",
     "electron-builder": "^26.8.1",
-    "electron-rebuild": "^3.2.9",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
@@ -62,6 +63,30 @@
     ],
     "win": {
       "target": "portable"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "AgentZero needs microphone access to capture your voice during meetings.",
+        "NSAudioCaptureUsageDescription": "AgentZero needs audio capture access to record meeting audio during tests."
+      },
+      "identity": null
     }
   }
 }

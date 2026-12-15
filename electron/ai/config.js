@@ -2,26 +2,35 @@ export const AI_CONFIG = {
   transcriptTokenCap: 200000,
   estimatedCharsPerToken: 4,
   geminiRateLimitEnabled: true,
-  geminiRequestsPerMinute: 5,
+  // Vertex AI on a billed project; the old 5/min cap was for the free API-key tier.
+  geminiRequestsPerMinute: 60,
   geminiRateLimitWindowMs: 60_000,
-  liveAnalysisIntervalMs: 25000,
-  liveInsightMaxJargonItems: 4,
-  liveQuestionMaxItems: 3,
-  liveSuggestionMaxItems: 3,
-  liveQuestionPartialTtlMs: 45000,
-  liveAnalysisMaxCompletionTokens: 1200,
-  highlightsMaxCompletionTokens: 1800,
-  quickLookMaxCompletionTokens: 1000,
-  minutesOfMeetingMaxCompletionTokens: 8192,
+  // Live mode auto-insights: only speech since the last call plus a short running summary.
+  autoInsightsMaxCalls: 20,
+  autoInsightsSummaryMaxChars: 1200, // ≈300 tokens
+  liveContextMaxChars: 6000,
+  liveJargonKeep: 12,
+  liveQuestionKeep: 8,
+  liveSuggestionKeep: 8,
+  quickLookMaxCompletionTokens: 4096,
+  // One extraction call per meeting over the full transcript; 3.x models also spend output on reasoning.
+  extractionMaxCompletionTokens: 32768,
+  askMaxCompletionTokens: 8192,
   quickLookHistoryTurns: 6,
+  // All served from Vertex AI asia-south1 (Mumbai).
   models: {
-    highlights: 'gemini-2.5-flash',
-    quickLook: 'gemini-2.5-flash',
-    minutesOfMeeting: 'gemini-2.5-flash',
-    live: 'openai/gpt-oss-120b',
-    liveGujarati: 'gemini-2.5-flash-lite',
+    fast: 'gemini-3.5-flash-lite',
+    big: 'gemini-3.5-flash',
+    extraction: 'gemini-3.5-flash',
+    ask: 'gemini-3.5-flash',
+    quickLook: 'gemini-3.5-flash-lite',
+    live: 'gemini-3.5-flash-lite',
   },
-  liveAnalysisGeminiLiteExcludedLanguages: ['en-IN', 'hi-IN'],
+  modelChains: {
+    fast: ['gemini-3.5-flash-lite'],
+    // Fall back to Flash-Lite (still Mumbai) if Flash is unavailable.
+    big: ['gemini-3.5-flash', 'gemini-3.5-flash-lite'],
+  },
 };
 
 export function estimateTokenCount(text) {

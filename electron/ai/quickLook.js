@@ -4,7 +4,8 @@ import { extractLooseJsonStringField, parseJsonText, validateQuickLook } from '.
 import { generateGeminiJson } from './providers/gemini.js';
 import { updateArtifactsFile } from './artifactStore.js';
 
-export async function answerQuickLookQuestion(session, { question, history }) {
+export async function answerQuickLookQuestion(session, { question, history, webSearch = false }) {
+  if (webSearch) return answerFromWeb(session, question);
   const transcriptLines = session.transcriptEntries.map((entry) => `${entry.speakerLabel}: ${entry.text}`);
   const contextMeta = capTranscriptContext(transcriptLines, {
     reservedTokens: 3000,
@@ -21,10 +22,16 @@ export async function answerQuickLookQuestion(session, { question, history }) {
     chatHistory: trimmedHistory,
   });
 
+  // Live Quick Ask: always Flash-Lite; the deeper Ask is after the meeting.
+  const tier = 'fast';
   const response = await generateGeminiJson({
-    model: AI_CONFIG.models.quickLook,
+    tier,
     prompt,
     maxOutputTokens: AI_CONFIG.quickLookMaxCompletionTokens,
+    useSearch: false,
+    usageFile: session?.artifactsPath ?? null,
+    purpose: 'quicklook',
+    context: session?.liveContextText ?? session?.contextText ?? '',
   });
 
   let quickLook;
@@ -49,7 +56,8 @@ export async function answerQuickLookQuestion(session, { question, history }) {
     debug: {
       ...current.debug,
       quickLook: [...current.debug.quickLook.slice(-19), {
-        model: AI_CONFIG.models.quickLook,
+        model: response.model,
+        usedSearch: response.usedSearch,
         updatedAt,
         latencyMs: response.latencyMs,
         estimatedInputTokens: contextMeta.estimatedTokens,
@@ -59,5 +67,39 @@ export async function answerQuickLookQuestion(session, { question, history }) {
     },
   }));
 
-  return quickLook;
+  return {
+    ...quickLook,
+    usedSearch: response.usedSearch,
+  };
+}
+
+
+/**
+ * Web mode: only the question itself is sent, with Google Search grounding.
+ * No transcript, chat history, client or project data, since Search runs
+ * outside the Mumbai region.
+ */
+async function answerFromWeb(session, question) {
+  const prompt = [
+    'Answer the question below using Google Search for current, factual information.',
+    'Be concise (at most 5 sentences) and name your sources in plain words.',
+    'Respond as JSON: {"answer": "..."}',
+    '',
+    `Question: ${question}`,
+  ].join('\n');
+  const response = await generateGeminiJson({
+    tier: 'fast',
+    prompt,
+    maxOutputTokens: AI_CONFIG.quickLookMaxCompletionTokens,
+    useSearch: true,
+    usageFile: session?.artifactsPath ?? null,
+    purpose: 'quicklook-web',
+  });
+  let answer;
+  try {
+    answer = validateQuickLook(parseJsonText(response.text)).answer;
+  } catch {
+    answer = extractLooseJsonStringField(response.text, 'answer') || response.text.trim();
+  }
+  return { answer, usedSearch: response.usedSearch };
 }

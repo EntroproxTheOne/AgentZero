@@ -1,0 +1,49 @@
+name: Mac build (unsigned DMG)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-pilot]
+
+jobs:
+  build-mac:
+    runs-on: macos-15 # Apple Silicon runner -> arm64 DMG
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Tests check the built renderer (dist/pcm-processor.js), so build first.
+      - name: Build renderer
+        run: npx tsc -b && npx vite build
+
+      - name: Test
+        run: npm test
+
+      - name: Build DMG
+        env:
+          # Unsigned build: no Apple Developer certificate yet.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:mac -- --publish never
+
+      # The app gets its keys from Vantage once it is connected. An installer never carries any.
+      - name: Check that no keys are inside
+        run: |
+          if find release -name 'provisioned.json' -o -name '.env' | grep .; then echo 'A key file was packed'; exit 1; fi
+          if grep -rEl 'AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_-]{40}|sk_[0-9a-z]{8}_[0-9A-Za-z]{20}' dist electron; then echo 'A key was found in the code'; exit 1; fi
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentZero-mac-arm64
+          path: |
+            release/*.dmg
+            release/*.zip
+          retention-days: 14

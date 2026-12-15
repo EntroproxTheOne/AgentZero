@@ -4,7 +4,9 @@ import type { TranscriptEntry } from '../types/meeting';
 
 function TranscriptLine({ entry, interim = false }: { entry: TranscriptEntry; interim?: boolean }) {
   const isYou = entry.source === 'you';
-  const speakerLabel = isYou
+  const speakerLabel = entry.speakerLabel
+    ? entry.speakerLabel
+    : isYou
     ? 'You'
     : entry.speakerId != null
       ? `Speaker ${entry.speakerId + 1}`
@@ -69,6 +71,14 @@ export default function LiveTranscript({ meetingId }: LiveTranscriptProps) {
         return;
       }
 
+      // Catch-up lines (the part recorded before "Go live") belong before the live ones.
+      if (entry.catchUp) {
+        setEntries((previous) => {
+          const lastCatchUp = previous.reduce((at, item, index) => (item.catchUp ? index : at), -1);
+          return [...previous.slice(0, lastCatchUp + 1), entry, ...previous.slice(lastCatchUp + 1)];
+        });
+        return;
+      }
       setEntries((previous) => [...previous, entry]);
       setInterim(null);
     });

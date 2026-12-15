@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 release
+release-search
 dist-ssr
 *.local
 
@@ -26,3 +27,4 @@ dist-ssr
 
 .env
 /test_audio
+/provisioning/provisioned.json
