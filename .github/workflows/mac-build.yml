@@ -7,7 +7,13 @@ on:
 
 jobs:
   build-mac:
-    runs-on: macos-15 # Apple Silicon runner -> arm64 DMG
+    # GitHub's Apple Silicon Macs are often all taken and a job can wait until it is dropped. The Intel
+    # Macs are a separate pool and build the same Apple Silicon app, so the first one free gives the DMG.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -27,11 +33,25 @@ jobs:
       - name: Test
         run: npm test
 
+      # On an Intel Mac npm fetched the Intel ffmpeg, which the tests above used: the app needs the other one.
+      - name: Put in the Apple Silicon ffmpeg
+        run: |
+          rm -f node_modules/ffmpeg-static/ffmpeg
+          npm_config_arch=arm64 node node_modules/ffmpeg-static/install.js
+
       - name: Build DMG
         env:
           # Unsigned build: no Apple Developer certificate yet.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run build:mac -- --publish never
+
+      - name: Check that every part is for Apple Silicon
+        run: |
+          app=$(find release -maxdepth 2 -name 'AgentZero.app' | head -1)
+          find "$app" -type f \( -path '*/MacOS/*' -o -name ffmpeg -o -name '*.node' -o -name '*.dylib' \) -print0 > parts
+          test -s parts
+          for part in ffmpeg better_sqlite3.node MacOS/AgentZero; do tr '\0' '\n' < parts | grep -q "$part\$" || { echo "missing: $part"; exit 1; }; done
+          xargs -0 -n1 sh -c 'a=$(lipo -archs "$0" 2>/dev/null) || exit 0; echo "$a  $0"; case " $a " in *" arm64 "*) ;; *) exit 255;; esac' < parts
 
       # The app gets its keys from Vantage once it is connected. An installer never carries any.
       - name: Check that no keys are inside
@@ -42,7 +62,7 @@ jobs:
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
-          name: AgentZero-mac-arm64
+          name: AgentZero-mac-arm64-from-${{ matrix.os }}
           path: |
             release/*.dmg
             release/*.zip
