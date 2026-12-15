@@ -1,7 +1,7 @@
 {
   "name": "agentzero",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
@@ -87,15 +87,6 @@
         "NSAudioCaptureUsageDescription": "AgentZero needs audio capture access to record meeting audio during tests."
       },
       "identity": null
-    },
-    "extraResources": [
-      {
-        "from": "provisioning",
-        "to": ".",
-        "filter": [
-          "provisioned.json"
-        ]
-      }
-    ]
+    }
   }
 }

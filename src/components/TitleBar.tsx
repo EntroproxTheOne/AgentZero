@@ -1,6 +1,9 @@
 import { Minus, Square, X } from 'lucide-react';
+import { useSyncStatus } from '../hooks/useSyncStatus';
+import { SyncSummary } from './SyncDot';
 
 export default function TitleBar() {
+  const syncStatus = useSyncStatus();
   const handleMinimize = () => window.electronAPI?.windowMinimize();
   const handleMaximize = () => window.electronAPI?.windowMaximize();
   const handleClose = () => window.electronAPI?.windowClose();
@@ -9,6 +12,9 @@ export default function TitleBar() {
     <div className="title-bar">
       <div className="title-bar-drag">
         <span className="title-bar-logo">Agent<span className="title-bar-accent">Zero</span></span>
+      </div>
+      <div className="title-bar-sync">
+        <SyncSummary status={syncStatus} />
       </div>
       <div className="title-bar-controls">
         <button

@@ -52,15 +52,12 @@ export default function Walkthrough({ user, onDone }: WalkthroughProps) {
       list.push({
         key: 'keys',
         icon: <KeyRound size={28} />,
-        title: 'Connect the AI services',
+        title: 'Connect to Vantage',
         body: (
           <>
-            <p>Open <strong>Settings → AI &amp; Transcription</strong> once and add:</p>
-            <ul>
-              <li><strong>Google Cloud project ID</strong> and its <strong>service account key</strong> (JSON file). All AI runs on Vertex AI in Mumbai.</li>
-              <li><strong>Sarvam API key</strong> for transcription.</li>
-            </ul>
-            <p>Then press <strong>Test AI connection</strong>. Keys are stored encrypted on this computer only.</p>
+            <p>In Vantage, open <strong>Meetings</strong>, then <strong>My Macs</strong>, and press <strong>Connect my Mac</strong>. Paste that link here under <strong>Settings → Sync</strong>.</p>
+            <p>This sets up transcription and minutes for you, so there are no keys to type. It also lets you put the meetings you choose on your other Macs and your phone.</p>
+            <p>Nothing is sent by connecting. You decide whether the app asks after each meeting or always syncs.</p>
           </>
         ),
       });

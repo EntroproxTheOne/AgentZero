@@ -24,6 +24,10 @@ import type {
   RecordingMode,
   MeetingTemplate,
   MeetingExtraction,
+  SyncDevice,
+  SyncMode,
+  SyncNowResult,
+  SyncStatus,
 } from './meeting';
 
 export {};
@@ -123,6 +127,14 @@ declare global {
       getCostRates: () => Promise<{ notesTranscriptionInr: number; liveTranscriptionInr: number }>;
       exportMeetingJson: (data: { dbId: number }) => Promise<WorkspaceResult<{ filePath: string }>>;
       log: (level: 'info' | 'warn' | 'error', ...args: unknown[]) => void;
+      getSyncStatus: () => Promise<{ status: SyncStatus; device: SyncDevice | null }>;
+      connectSync: (data: { link: string; mode: SyncMode }) => Promise<WorkspaceResult<SyncDevice>>;
+      disconnectSync: () => Promise<{ success: boolean }>;
+      syncNow: () => Promise<SyncNowResult>;
+      setSyncMode: (data: { mode: SyncMode }) => Promise<WorkspaceResult<SyncDevice>>;
+      chooseSync: (data: { dbIds: number[]; choice: 'sync' | 'local' }) => Promise<WorkspaceResult<boolean>>;
+      onSyncMeetingsChanged: (callback: (payload: { dbId: number | null }) => void) => () => void;
+      onSyncStatus: (callback: (status: SyncStatus) => void) => () => void;
     };
   }
 }

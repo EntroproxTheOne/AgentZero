@@ -305,7 +305,7 @@ function App() {
 
           <div className="sidebar-footer">
             <button className="sidebar-logout" onClick={() => void handleSignOut()}>Sign out</button>
-            <div className="sidebar-version">v0.1.0</div>
+            <div className="sidebar-version">v0.2.0</div>
           </div>
         </div>
 

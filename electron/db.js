@@ -155,6 +155,18 @@ export function initDB() {
   addMeetingColumn('owner_name', 'TEXT');
   // online | in-person (null for uploads): speaker mapping needs to know.
   addMeetingColumn('capture_mode', 'TEXT');
+  // Stable id across machines, used by sync (ids above are per machine).
+  addMeetingColumn('sync_uid', 'TEXT');
+  // The user's choice: null = not chosen yet, 'sync', or 'local' (only on this Mac).
+  addMeetingColumn('sync_choice', 'TEXT');
+  // What this Mac and Vantage last agreed on (JSON): tells which side changed since.
+  addMeetingColumn('sync_base', 'TEXT');
+  // Meetings deleted on this Mac, so that sync does not bring them back.
+  db.exec('CREATE TABLE IF NOT EXISTS SyncForgotten (uid TEXT PRIMARY KEY, at TEXT NOT NULL)');
+  if (!appSettingsColumns.some((col) => col.name === 'sync_account')) db.prepare('ALTER TABLE AppSettings ADD COLUMN sync_account TEXT').run();
+  for (const row of db.prepare('SELECT id FROM Meetings WHERE sync_uid IS NULL').all()) {
+    db.prepare('UPDATE Meetings SET sync_uid = ? WHERE id = ?').run(crypto.randomUUID(), row.id);
+  }
 
   if (!appSettingsColumns.some((col) => col.name === 'recording_mode')) {
     db.prepare("ALTER TABLE AppSettings ADD COLUMN recording_mode TEXT NOT NULL DEFAULT 'notes'").run();

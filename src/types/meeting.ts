@@ -112,9 +112,9 @@ export interface CredentialsStatus {
   serviceAccountSource: 'settings' | 'environment' | 'invalid' | null;
   geminiKeySet: boolean;
   geminiKeyHint: string | null;
-  geminiKeySource: 'settings' | 'built-in' | 'environment' | null;
-  sarvamKeySource: 'settings' | 'built-in' | 'environment' | null;
-  builtInKeys: boolean;
+  geminiKeySource: 'settings' | 'vantage' | 'environment' | null;
+  sarvamKeySource: 'settings' | 'vantage' | 'environment' | null;
+  keysFromVantage: boolean;
   sarvamKeySet: boolean;
   sarvamKeyHint: string | null;
   secureStorageAvailable: boolean;
@@ -376,4 +376,39 @@ export interface MacPermissionStatus {
   isMac: boolean;
   microphone?: MacAccessState;
   screen?: MacAccessState;
+}
+
+// ── Sync with Vantage ────────────────────────────────────────────────────────
+/** waiting = still processing; undecided = the user has not chosen; local = only on this Mac; error = retried by itself. */
+export type MeetingSyncState = 'waiting' | 'undecided' | 'local' | 'pending' | 'syncing' | 'synced' | 'error';
+export type SyncMode = 'ask' | 'always';
+
+export interface SyncStatus {
+  connected: boolean;
+  mode: SyncMode | null;
+  server: string | null;
+  /** off = not connected; offline = Vantage cannot be reached (normal on the move). */
+  overall: 'off' | 'synced' | 'syncing' | 'offline' | 'error';
+  offline: boolean;
+  serverError: string | null;
+  counts: Record<MeetingSyncState | 'total', number>;
+  /** Meetings arriving from the other Macs. */
+  incoming: { total: number; failed: number };
+  meetings: Record<number, { state: MeetingSyncState; error: string | null }>;
+  lastSyncedAt: string | null;
+  /** Set when this Mac was removed in Vantage. */
+  removedNotice?: string | null;
+}
+
+export interface SyncDevice {
+  server: string;
+  deviceName: string | null;
+  connectedAt: string | null;
+  mode: SyncMode;
+}
+
+/** The plain answer after Sync now. */
+export interface SyncNowResult {
+  ok: boolean;
+  message: string;
 }

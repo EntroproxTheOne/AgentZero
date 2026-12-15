@@ -26,7 +26,7 @@ Key files: `electron/main.js` (IPC, start/stop, go-live, catch-up, post-meeting 
 4. **Improvements: ONLY if necessary.** Suggest something only if it fixes a real problem found above, OR it is a capability that established meeting assistants (Granola, Otter, Fireflies, Fathom, tl;dv, Read.ai, Zoom AI Companion, Microsoft Copilot in Teams) actually ship and this user clearly needs (a wealth adviser, mostly 1:1 client calls, wants post-meeting Ask, templates and client history, and no live distractions). For each suggestion, name the product(s) that do it. No speculative features, refactors for taste, or "nice to have" polish.
 
 ## Constraints
-- Do not run destructive commands or read secret files (`.env`, `provisioning/provisioned.json`, credential stores). Do not print API keys.
+- Do not run destructive commands or read secret files (`.env`, credential stores). Do not print API keys.
 - Never put real client data in tests or examples; use made-up names.
 - You may run `npx tsc -b`, `npm run lint` and `npm test`. Live AI calls cost money: avoid them unless a finding needs proof.
 

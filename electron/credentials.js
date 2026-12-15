@@ -11,31 +11,28 @@ export const VERTEX_LOCATION = 'asia-south1';
 let cache = null;
 const listeners = new Set();
 
-// Keys built into a client-specific build (written by CI from GitHub secrets,
-// never committed). Order of use: Settings > built-in > .env (dev only).
-// AGENTZERO_PROVISIONED_FILE lets a dev run point at a local copy for testing.
-let provisionedCache;
-function readProvisioned() {
-  if (provisionedCache !== undefined) return provisionedCache;
-  provisionedCache = {};
-  const file = process.env.AGENTZERO_PROVISIONED_FILE
-    || (app.isPackaged ? path.join(process.resourcesPath, 'provisioned.json') : null);
-  try {
-    if (file && fs.existsSync(file)) {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      for (const key of ['geminiApiKey', 'gcpProjectId', 'sarvamApiKey']) {
-        if (typeof raw?.[key] === 'string' && raw[key].trim()) provisionedCache[key] = raw[key].trim();
-      }
-    }
-  } catch (error) {
-    console.error('[Credentials] Built-in key file is unreadable:', error.message);
+// The keys come from Vantage once this Mac is connected, and are kept here like
+// the rest: no installer carries a key. Order of use: Settings > Vantage > .env (dev only).
+const KEY_NAMES = ['geminiApiKey', 'gcpProjectId', 'sarvamApiKey'];
+const readServerKeys = () => readStore().serverKeys ?? {};
+export const hasServerKeys = () => KEY_NAMES.every((name) => readServerKeys()[name]);
+
+/** What Vantage answered. A blank never erases a key that works; null (this Mac was removed) erases all. */
+export function saveServerKeys(keys) {
+  const next = { ...readStore() };
+  if (!keys) delete next.serverKeys;
+  else {
+    const merged = { ...readServerKeys() };
+    for (const name of KEY_NAMES) if (typeof keys[name] === 'string' && keys[name].trim()) merged[name] = keys[name].trim();
+    if (JSON.stringify(merged) === JSON.stringify(readServerKeys())) return;
+    next.serverKeys = merged;
   }
-  return provisionedCache;
+  writeStore(next);
 }
 
-function sourceOf(storeValue, provisionedValue, envValue) {
+function sourceOf(storeValue, serverValue, envValue) {
   if (storeValue) return 'settings';
-  if (provisionedValue) return 'built-in';
+  if (serverValue) return 'vantage';
   if (envValue) return 'environment';
   return null;
 }
@@ -103,15 +100,15 @@ export function getVertexConfig() {
   const serviceAccount = store.serviceAccountJson
     ? parseServiceAccount(store.serviceAccountJson)
     : serviceAccountFromEnv();
-  const built = readProvisioned();
-  const project = (store.gcpProjectId || built.gcpProjectId || process.env.GEMINI_PROJECT || serviceAccount?.project_id || '').trim();
+  const given = readServerKeys();
+  const project = (store.gcpProjectId || given.gcpProjectId || process.env.GEMINI_PROJECT || serviceAccount?.project_id || '').trim();
   // A Vertex API key is used only against the Mumbai regional endpoint of this project.
-  const apiKey = (store.geminiApiKey || built.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = (store.geminiApiKey || given.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
   return { project, location: VERTEX_LOCATION, serviceAccount, apiKey };
 }
 
 export function getSarvamApiKey() {
-  return (readStore().sarvamApiKey || readProvisioned().sarvamApiKey || process.env.SARVAM_API_KEY || '').trim();
+  return (readStore().sarvamApiKey || readServerKeys().sarvamApiKey || process.env.SARVAM_API_KEY || '').trim();
 }
 
 export function getCredentialsStatus() {
@@ -126,14 +123,14 @@ export function getCredentialsStatus() {
     serviceAccountSource = 'invalid';
   }
   const sarvamKey = getSarvamApiKey();
-  const built = readProvisioned();
+  const given = readServerKeys();
   const geminiKey = getVertexConfig().apiKey;
   return {
     geminiKeySet: Boolean(geminiKey),
     geminiKeyHint: geminiKey ? `…${geminiKey.slice(-4)}` : null,
-    geminiKeySource: sourceOf(store.geminiApiKey, built.geminiApiKey, process.env.GEMINI_API_KEY),
-    sarvamKeySource: sourceOf(store.sarvamApiKey, built.sarvamApiKey, process.env.SARVAM_API_KEY),
-    builtInKeys: Object.keys(built).length > 0,
+    geminiKeySource: sourceOf(store.geminiApiKey, given.geminiApiKey, process.env.GEMINI_API_KEY),
+    sarvamKeySource: sourceOf(store.sarvamApiKey, given.sarvamApiKey, process.env.SARVAM_API_KEY),
+    keysFromVantage: Object.keys(given).length > 0,
     location: VERTEX_LOCATION,
     gcpProjectId: getVertexConfig().project || null,
     serviceAccountEmail,
@@ -174,3 +171,28 @@ export function updateCredentials({ gcpProjectId, serviceAccountJson, sarvamApiK
   return getCredentialsStatus();
 }
 
+
+// ── Connection to Vantage ────────────────────────────────────────────────────
+// This Mac's own key for Vantage is a secret: kept here, encrypted, never sent to the renderer.
+export function getSyncConnection() {
+  const link = readStore().vantage;
+  return link?.baseUrl && link?.token ? { ...link } : null;
+}
+
+export function setSyncConnection(connection) {
+  const next = { ...readStore() };
+  if (connection) {
+    next.vantage = {
+      baseUrl: connection.baseUrl,
+      token: connection.token,
+      deviceId: connection.deviceId ?? null,
+      deviceName: connection.deviceName ?? null,
+      connectedAt: connection.connectedAt ?? new Date().toISOString(),
+      mode: connection.mode, // 'ask' after each meeting, or 'always' for those after alwaysSince
+      alwaysSince: connection.alwaysSince ?? null,
+    };
+  } else {
+    delete next.vantage;
+  }
+  writeStore(next);
+}

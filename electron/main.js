@@ -33,6 +33,7 @@ import {
 } from './workspace.js';
 import { askAcrossMeetings } from './ai/askAll.js';
 import { testGeminiConnection } from './ai/providers/gemini.js';
+import { chooseSync, connectSync, disconnectSync, forgetMeeting, initSync, setSyncMode, syncDevice, syncNow, syncSoon, syncStatus, unsentMeetings } from './sync/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,6 +58,8 @@ function getMeetingSession(meetingId) {
 }
 
 function emitToRenderer(channel, payload) {
+  // A meeting that finished (or failed) processing can now be synced, if the user chose that.
+  if (channel === 'meeting-processing' && (payload?.state === 'done' || payload?.state === 'error')) syncSoon();
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send(channel, payload);
 }
@@ -181,6 +184,25 @@ const aiService = new MeetingAiService({
 });
 
 let closingWithRecording = false;
+let quittingWithUnsent = false;
+
+/** Before quitting with meetings still on their way to Vantage: ask. True = go ahead. */
+function confirmQuitWithUnsent() {
+  if (quittingWithUnsent || accessShutdownTriggered) return true;
+  const unsent = unsentMeetings();
+  if (unsent === 0) return true;
+  const choice = dialog.showMessageBoxSync(mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined, {
+    type: 'warning',
+    buttons: ['Keep the app open', 'Quit anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `Still sending ${unsent} ${unsent === 1 ? 'meeting' : 'meetings'} to Vantage.`,
+    detail: 'Nothing is lost if you quit: it carries on the next time the app opens.',
+  });
+  if (choice !== 1) return false;
+  quittingWithUnsent = true;
+  return true;
+}
 
 /** Close every open recording's files so the next launch can recover and process it. */
 async function saveOpenRecordings() {
@@ -214,6 +236,11 @@ function createWindow() {
   // Closing the window mid-meeting: ask, then save what was recorded (it is
   // transcribed like any recording) instead of leaving a half-open session.
   mainWindow.on('close', (event) => {
+    // On macOS closing the window keeps the app (and the upload) running; Quit is asked in before-quit.
+    if (meetingSessions.size === 0 && !closingWithRecording && process.platform !== 'darwin' && !confirmQuitWithUnsent()) {
+      event.preventDefault();
+      return;
+    }
     if (meetingSessions.size === 0 || closingWithRecording) return;
     event.preventDefault();
     const choice = dialog.showMessageBoxSync(mainWindow, {
@@ -255,6 +282,12 @@ app.whenReady().then(() => {
   });
   // Finish anything left mid-way when the app last closed (lid shut, offline...).
   setTimeout(() => void resumePendingMeetings(), 3000);
+  // Keeps chosen meetings in step with Vantage, if this Mac is connected.
+  initSync({
+    emit: emitToRenderer,
+    isLive: (dbId) => [...meetingSessions.values()].some((state) => state.dbId === dbId),
+    recordingsDir: getRecordingsDir,
+  });
 
   accessCheckInterval = setInterval(() => {
     const latestAccess = getAppAccessSnapshot();
@@ -287,6 +320,10 @@ app.whenReady().then(() => {
       createWindow();
     }
   });
+});
+
+app.on('before-quit', (event) => {
+  if (process.platform === 'darwin' && meetingSessions.size === 0 && !confirmQuitWithUnsent()) event.preventDefault();
 });
 
 app.on('window-all-closed', () => {
@@ -328,6 +365,7 @@ registerGuardedHandle('auth-login', async (_event, payload) => accountResult(() 
   const result = loginUser(payload?.email, payload?.password);
   if (!result.success) throw new Error(result.error);
   currentUserId = result.user.id;
+  syncSoon(); // shows the sync status now that someone is signed in
   return { user: result.user };
 }));
 
@@ -336,6 +374,7 @@ registerGuardedHandle('auth-needs-setup', async () => needsFirstRunSetup());
 registerGuardedHandle('auth-first-run-setup', async (_event, payload) => accountResult(() => {
   const user = createFirstAdmin(payload ?? {});
   currentUserId = user.id;
+  syncSoon(); // shows the sync status now that someone is signed in
   return { user };
 }));
 
@@ -1009,6 +1048,17 @@ registerGuardedHandle('get-meetings', async () => {
   `).all();
 });
 
+// ── Sync with Vantage ──────────────────────────────────────────────────────
+registerGuardedHandle('sync-get-status', async () => ({ status: syncStatus(), device: syncDevice() }));
+registerGuardedHandle('sync-connect', async (_event, { link, mode } = {}) => workspaceResult(() => connectSync({ link, mode })));
+registerGuardedHandle('sync-disconnect', async () => {
+  await disconnectSync();
+  return { success: true };
+});
+registerGuardedHandle('sync-now', async () => syncNow());
+registerGuardedHandle('sync-set-mode', async (_event, { mode } = {}) => workspaceResult(() => setSyncMode(mode)));
+registerGuardedHandle('sync-choose', async (_event, { dbIds = [], choice } = {}) => workspaceResult(() => chooseSync(dbIds, choice)));
+
 registerGuardedHandle('retry-meeting-processing', async (_event, { dbId } = {}) => {
   getDB().prepare("UPDATE Meetings SET processing_state = 'analyzing', processing_note = 'Retrying' WHERE id = ?").run(dbId);
   void processMeeting(Number(dbId));
@@ -1406,6 +1456,7 @@ registerGuardedHandle('delete-meetings', async (_event, { dbIds }) => {
     const meeting = db.prepare('SELECT * FROM Meetings WHERE id = ?').get(dbId);
     if (!meeting) continue;
 
+    forgetMeeting(meeting.sync_uid);
     // Delete from DB
     db.prepare('DELETE FROM Meetings WHERE id = ?').run(dbId);
     db.prepare('DELETE FROM Transcripts WHERE meeting_id = ?').run(dbId);
@@ -1427,6 +1478,7 @@ registerGuardedHandle('delete-meetings', async (_event, { dbIds }) => {
     }
   }
 
+  syncSoon();
   return { success: true, deletedCount };
 });
 
@@ -1494,7 +1546,7 @@ function getFinalFileName(startTime, title) {
 
   const pad = (value) => String(value).padStart(2, '0');
   const datePrefix = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}-${pad(start.getHours())}-${pad(start.getMinutes())}-${pad(start.getSeconds())}`;
-  const safeTitle = (title || 'Untitled').replace(/[^a-zA-Z0-9-_ ]/g, '').replace(/\s+/g, '-');
+  const safeTitle = (title || 'Untitled').replace(/[^a-zA-Z0-9-_ ]/g, '').replace(/\s+/g, '-').slice(0, 80);
   return `${datePrefix}-${durationStr}-${safeTitle}`;
 }
 

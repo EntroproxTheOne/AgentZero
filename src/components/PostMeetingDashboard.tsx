@@ -3,6 +3,7 @@ import {
   BarChart3, Building2, Check, CheckSquare, ChevronDown, Clock, Copy, Download, FileJson, FileText, FolderOpen,
   IndianRupee, Loader2, MessageSquare, Pencil, RotateCcw, Send, Sparkles, UserCheck, Users,
 } from 'lucide-react';
+import { MeetingSyncBar } from './SyncDot';
 import type {
   ClientRecord, ExtractionDecision, ExtractionTask, MeetingArtifactsResponse, MeetingCost,
   ProcessingState, QuickLookHistoryItem,
@@ -208,6 +209,8 @@ export default function PostMeetingDashboard({ meetingTitle, meetingDbId, onNewM
           {isReview ? 'Back to Meetings' : 'Start New Meeting'}
         </button>
       </div>
+
+      <MeetingSyncBar dbId={meetingDbId} />
 
       <div className="pm-context">
         <Building2 size={14} />

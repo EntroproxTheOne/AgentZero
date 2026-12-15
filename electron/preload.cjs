@@ -116,4 +116,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   requestAttention: (data) => ipcRenderer.invoke('request-attention', data),
   exportMeetingJson: (data) => ipcRenderer.invoke('export-meeting-json', data),
   log: (level, ...args) => ipcRenderer.send('log-from-renderer', level, ...args),
+  // Sync with Vantage
+  getSyncStatus: () => ipcRenderer.invoke('sync-get-status'),
+  connectSync: (data) => ipcRenderer.invoke('sync-connect', data),
+  disconnectSync: () => ipcRenderer.invoke('sync-disconnect'),
+  syncNow: () => ipcRenderer.invoke('sync-now'),
+  setSyncMode: (data) => ipcRenderer.invoke('sync-set-mode', data),
+  chooseSync: (data) => ipcRenderer.invoke('sync-choose', data),
+  onSyncMeetingsChanged: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('sync-meetings-changed', listener);
+    return () => ipcRenderer.removeListener('sync-meetings-changed', listener);
+  },
+  onSyncStatus: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('sync-status', listener);
+    return () => ipcRenderer.removeListener('sync-status', listener);
+  },
 });

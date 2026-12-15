@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import type { MeetingRecord } from '../types/meeting';
+import { useSyncStatus } from '../hooks/useSyncStatus';
+import { MeetingSyncChip } from './SyncDot';
 
 interface PastMeetingsProps {
   onOpenMeeting?: (dbId: number, title: string) => void;
@@ -35,10 +37,14 @@ export default function PastMeetings({ onOpenMeeting, onUpload, refreshKey = 0 }
   const [generatingTitleId, setGeneratingTitleId] = useState<number | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  const syncStatus = useSyncStatus();
 
   useEffect(() => {
     void loadMeetings(setMeetings, setLoading);
   }, [refreshKey]);
+
+  // Meetings arriving from another Mac.
+  useEffect(() => window.electronAPI?.onSyncMeetingsChanged?.(() => void loadMeetings(setMeetings, () => {})), []);
 
   // Live processing updates (transcribing an upload, writing minutes, ...).
   useEffect(() => {
@@ -310,6 +316,7 @@ export default function PastMeetings({ onOpenMeeting, onUpload, refreshKey = 0 }
                     {meeting.project_name && (
                       <span className="meeting-chip"><Briefcase size={12} /> {meeting.project_name}</span>
                     )}
+                    <MeetingSyncChip status={syncStatus} dbId={meeting.id} />
                     {meeting.source === 'upload' && <span className="meeting-chip meeting-chip-muted"><Upload size={12} /> Uploaded</span>}
                     {meeting.processing_state && meeting.processing_state !== 'done' && meeting.processing_state !== 'recording' && (
                       meeting.processing_state === 'error' ? (
